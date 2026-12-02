@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, Prisma } from "../generated/prisma/client";
-import type { BroadcastStatus, ConnectionState, ErrorCategory, RecipientStatus, UserRole, UserStatus } from "../generated/prisma/enums";
+import { PrismaClient, Prisma } from "../../generated/prisma/client";
+import type { BroadcastStatus, ConnectionState, ErrorCategory, RecipientStatus, UserRole, UserStatus } from "../../generated/prisma/enums";
 
 const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL })
