@@ -1,7 +1,8 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, Prisma } from "../generated/prisma/client";
-import type { BroadcastStatus, ConnectionState, ErrorCategory, RecipientStatus, UserRole, UserStatus } from "../generated/prisma/enums";
+import { PrismaClient, Prisma } from "../../generated/prisma/client";
+import type { BroadcastStatus, ConnectionState, ErrorCategory, RecipientStatus, UserRole, UserStatus } from "../../generated/prisma/enums";
+import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL })
@@ -26,6 +27,8 @@ async function main() {
     const now = Date.now();
     const daysAgo = (days: number) => new Date(now - days * 86_400_000);
 
+    const passwordHash = await bcrypt.hash("password123", 10);
+
     const summary = await prisma.$transaction(async (tx) => {
         // Deleting the seed users cascades to sessions, lists, contacts, attachments,
         // broadcasts and recipients. A failure rolls back cleanup and inserts together.
@@ -34,10 +37,9 @@ async function main() {
             await tx.user.create({
                 data: {
                     id: userIds[index], email: `seed-${index + 1}@example.test`,
-                    userName: account.name, phone: `202555${String(100 + index).padStart(4, "0")}`,
+                    userName: account.name, phone: `+1202555${String(100 + index).padStart(4, "0")}`,
                     role: account.role, status: account.status, defaultCountryCode: account.country,
-                    // No authentication/hash contract exists yet; deliberately unusable.
-                    passwordHash: "SEED_ONLY_INVALID_PASSWORD_HASH", createdAt: daysAgo(60 - index * 5),
+                    passwordHash: passwordHash, createdAt: daysAgo(60 - index * 5),
                     ...(account.session ? {
                         whatsappSession: {
                             create: {
