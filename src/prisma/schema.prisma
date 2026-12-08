@@ -59,7 +59,7 @@ enum ErrorCategory {
 
 model User {
   id                 String     @id @default(uuid()) @db.Uuid
-  // TODO: kowercase email before saving
+  tokenVersion       Int        @default(0) // used to invalidate JWTs when the user changes their password
   email              String     @unique
   userName           String
   phone              String

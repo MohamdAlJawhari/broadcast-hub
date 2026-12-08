@@ -1,7 +1,7 @@
 import { AppException } from "./app-exception";
 
-export default class UniqueException extends AppException {
+export default class UnauthorizedException  extends AppException {
     constructor(message: string) {
-        super(message, 401, "conflict");
+        super(message, 401, "unauthorized");
     }
 }

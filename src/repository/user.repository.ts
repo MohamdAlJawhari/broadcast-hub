@@ -12,7 +12,7 @@ export class UserRepository {
     }
 
     // Full user too, because change-password needs the current hash.
-    static async findById(id: string): Promise<SafeUser | null> {
+    static async findById(id: string): Promise<User | null> {
         return prisma.user.findUnique({ where: { id } });
     }
 

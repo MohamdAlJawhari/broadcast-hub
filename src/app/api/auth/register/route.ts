@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { RegisterSchema } from "@/types/auth";
 import { AuthService } from "@/services/auth.service";
-import { AppException } from "@/exceptions/app-exception";
+import { handleError } from "@/lib/handle-error";
 
 export async function POST(req: NextRequest) {
     try {
@@ -15,9 +15,6 @@ export async function POST(req: NextRequest) {
         const user = await AuthService.register(parsed.data);
         return NextResponse.json(user, { status: 201 });
     } catch (err) {
-        if (err instanceof AppException) {
-            return NextResponse.json({ message: err.message, code: err.code }, { status: err.status });
-        }
-        return NextResponse.json({ message: "Internal server error" }, { status: 500 });
+        return handleError(err);
     }
 }
