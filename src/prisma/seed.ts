@@ -35,7 +35,7 @@ async function main() {
         await tx.user.deleteMany({ where: { id: { in: userIds } } });
         for (const [index, account] of accounts.entries()) {
             await tx.user.create({
-                data: {
+                data: { // password is always "password123" for all seed users; never use this in production.
                     id: userIds[index], email: `seed-${index + 1}@example.test`,
                     userName: account.name, phone: `+1202555${String(100 + index).padStart(4, "0")}`,
                     role: account.role, status: account.status, defaultCountryCode: account.country,
