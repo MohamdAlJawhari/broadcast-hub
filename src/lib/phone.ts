@@ -1,12 +1,22 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js";
-import { AppException } from "@/exceptions/app-exception";
+import BadRequestException from "@/exceptions/bad-request-exception";
 
+// Throws a 400. Register and PATCH me use this one.
 export function validatePhoneNumber(input: { phone: string; default_country_code: string }) {
-    const parsed = parsePhoneNumberFromString(input.phone, {
-        defaultCallingCode: input.default_country_code.replace("+", ""),
+    const result = normalizePhone(input.phone, input.default_country_code);
+    if (!result.isValid) {
+        throw new BadRequestException("Invalid phone number");
+    }
+    return result.number;
+}
+
+// Never throws. Contacts use this one.
+export function normalizePhone(raw: string, countryCode: string) {
+    const parsed = parsePhoneNumberFromString(raw, {
+        defaultCallingCode: countryCode.replace("+", ""),
     });
     if (!parsed || !parsed.isValid()) {
-        throw new AppException("Invalid phone number", 400, "invalid_phone");
+        return { number: raw.trim(), isValid: false };
     }
-    return parsed.number;
+    return { number: parsed.number, isValid: true };
 }
