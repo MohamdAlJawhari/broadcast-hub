@@ -15,7 +15,7 @@ export async function requireUser(req: NextRequest): Promise<SafeUser> {
 
     let userId: string | undefined;
     let tokenVersion: unknown;
-    
+
     // Verify the JWT token and extract the user ID
     try {
         const { payload } = await jwtVerify(header.slice(7), secret);
@@ -36,6 +36,12 @@ export async function requireUser(req: NextRequest): Promise<SafeUser> {
     }
 
     // Return the user without the password hash
-    const { passwordHash, ...safeUser } = user;
+    const { passwordHash, tokenVersion: _v, ...safeUser } = user;
     return safeUser;
+}
+
+export async function requireAdmin(req: NextRequest): Promise<SafeUser> {
+    const user = await requireUser(req);
+    if (user.role !== "ADMIN") throw new ForbiddenException("Admins only");
+    return user;
 }

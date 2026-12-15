@@ -46,7 +46,7 @@ export class AuthService {
             .setExpirationTime(`${EXPIRES_IN}s`)
             .sign(secret);
 
-        const { passwordHash, ...safeUser } = user;
+        const { passwordHash, tokenVersion, ...safeUser } = user;
         return { access_token, token_type: "Bearer", expires_in: EXPIRES_IN, user: safeUser };
     }
 

@@ -1,5 +1,6 @@
 import NotFoundException from "@/exceptions/not_found";
 import BadRequestException from "@/exceptions/bad-request-exception";
+import { z } from "zod";
 
 // "/contacts/abc" can't be a real id, so treat it as not found
 export function parseId(value: string, label: string): number {
@@ -14,4 +15,9 @@ export function parseBool(value: string | null, name: string): boolean | undefin
     if (value === "true") return true;
     if (value === "false") return false;
     throw new BadRequestException(`${name} must be true or false`);
+}
+
+export function parseUuid(value: string, label: string): string {
+    if (!z.uuid().safeParse(value).success) throw new NotFoundException(`${label} not found`);
+    return value;
 }

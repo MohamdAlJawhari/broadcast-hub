@@ -3,7 +3,7 @@ import { Prisma, type User } from "@/generated/prisma/client";
 import UniqueException from "@/exceptions/unique-exception";
 import type { SafeUser } from "@/types/user";
 
-const hideHash = { passwordHash: true } as const;
+const hideHash = { passwordHash: true, tokenVersion: true } as const;
 
 export class UserRepository {
     // Returns the FULL user (with hash) because login needs it. Never send this to the client.
