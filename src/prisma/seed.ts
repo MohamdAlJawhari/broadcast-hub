@@ -11,15 +11,15 @@ const prisma = new PrismaClient({
 async function main() {
     const accounts: {
         name: string; role: UserRole; status: UserStatus;
-        country: string; session?: ConnectionState;
+        country: string; session?: ConnectionState; qr?: "valid" | "expired";
     }[] = [
             { name: "Jawad Admin", role: "ADMIN", status: "APPROVED", country: "+961", session: "CONNECTED" },
             { name: "Maya Haddad", role: "USER", status: "APPROVED", country: "+961", session: "CONNECTED" },
             { name: "Omar Pending", role: "USER", status: "PENDING", country: "+961" },
             { name: "Nour Rejected", role: "USER", status: "REJECTED", country: "+961", session: "DISCONNECTED" },
             { name: "Rami Blocked", role: "USER", status: "BLOCKED", country: "+961", session: "CONNECTION_ISSUE" },
-            { name: "Sara Mansour", role: "USER", status: "APPROVED", country: "+44", session: "CONNECTING" },
-            { name: "Karim Saleh", role: "USER", status: "APPROVED", country: "+1", session: "DISCONNECTED" },
+            { name: "Sara Mansour", role: "USER", status: "APPROVED", country: "+44", session: "CONNECTING", qr: "valid" },
+            { name: "Karim Saleh", role: "USER", status: "APPROVED", country: "+1", session: "DISCONNECTED", qr: "expired" },
             { name: "Lina Admin", role: "ADMIN", status: "APPROVED", country: "+961" },
         ];
     // Stable fixture IDs let reruns preserve unrelated application users.
@@ -46,6 +46,10 @@ async function main() {
                                 state: account.session,
                                 // UI fixtures only: never use fake credentials for real connections.
                                 credentialsEncrypted: null, updatedAt: daysAgo(0.01 * (index + 1)),
+                                // Placeholder text, not a scannable pairing code. Real QRs expire within
+                                // about a minute; the valid one lasts 7 days so it stays usable in development.
+                                qr: account.qr ? `seed-qr-${account.qr}` : null,
+                                qrExpiresAt: account.qr ? daysAgo(account.qr === "valid" ? -7 : 1) : null,
                             }
                         }
                     } : {}),

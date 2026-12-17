@@ -45,3 +45,24 @@ export async function requireAdmin(req: NextRequest): Promise<SafeUser> {
     if (user.role !== "ADMIN") throw new ForbiddenException("Admins only");
     return user;
 }
+
+// This function is similar to requireUser but is specifically for stream events. It checks for a stream token in the query parameters instead of the Authorization header.
+export async function requireStreamUser(req: NextRequest): Promise<SafeUser> {
+    const token = req.nextUrl.searchParams.get("stream_token");
+    if (!token) throw new UnauthorizedException("Missing stream token");
+
+    let payload;
+    try {
+        ({ payload } = await jwtVerify(token, secret));
+    } catch {
+        throw new UnauthorizedException("Invalid or expired stream token");
+    }
+    if (payload.typ !== "stream" || !payload.sub) throw new UnauthorizedException("Invalid stream token");
+
+    const user = await UserRepository.findById(payload.sub);
+    if (!user) throw new UnauthorizedException("User not found");
+    if (user.status !== "APPROVED") throw new ForbiddenException(`Account is ${user.status.toLowerCase()}`);
+
+    const { passwordHash, tokenVersion: _v, ...safeUser } = user;
+    return safeUser;
+}

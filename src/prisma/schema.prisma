@@ -83,6 +83,8 @@ model WhatsappSession {
   state                ConnectionState @default(DISCONNECTED)
   credentialsEncrypted String?
   updatedAt            DateTime        @default(now()) @updatedAt @db.Timestamptz()
+  qr                   String?
+  qrExpiresAt          DateTime?       @db.Timestamptz()
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

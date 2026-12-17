@@ -47,5 +47,6 @@ next-env.d.ts
 .windsurf
 
 storage/
+logs/
 
 OpenAPI.yaml
