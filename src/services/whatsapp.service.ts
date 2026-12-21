@@ -9,8 +9,9 @@ export class WhatsappService {
     }
 
     static async connect(userId: string) {
-        const { state } = await this.getSession(userId);
-        if (state === "CONNECTED" || state === "CONNECTING") {
+        const s = await WhatsappSessionRepository.findByUser(userId);
+        if (s?.logoutRequested) throw new ConflictException("Logout in progress, try again in a few seconds");
+        if (s?.state === "CONNECTED" || s?.state === "CONNECTING") {
             throw new ConflictException("Already connected or connecting");
         }
         await WhatsappSessionRepository.clearQr(userId);
@@ -35,7 +36,7 @@ export class WhatsappService {
 
     static async logout(userId: string) {
         // TODO: stop the running broadcast first
-        await WhatsappSessionRepository.deleteByUser(userId);
+        await WhatsappSessionRepository.requestLogout(userId); // logoutRequested = true, state DISCONNECTED, qr cleared
     }
 
     // returns the current state of the WhatsApp session, along with the QR code and its expiration time if available. 

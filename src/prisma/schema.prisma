@@ -69,10 +69,11 @@ model User {
   defaultCountryCode String     @default("+961")
   createdAt          DateTime   @default(now()) @db.Timestamptz()
 
-  whatsappSession WhatsappSession?
-  contactLists    ContactList[]
-  attachments     Attachment[]
-  broadcasts      Broadcast[]
+  whatsappSession  WhatsappSession?
+  contactLists     ContactList[]
+  attachments      Attachment[]
+  broadcasts       Broadcast[]
+  whatsappAuthKeys WhatsappAuthKey[]
 
   @@index([userName])
 }
@@ -85,8 +86,21 @@ model WhatsappSession {
   updatedAt            DateTime        @default(now()) @updatedAt @db.Timestamptz()
   qr                   String?
   qrExpiresAt          DateTime?       @db.Timestamptz()
+  logoutRequested      Boolean         @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WhatsappAuthKey {
+  userId    String   @db.Uuid
+  type      String // "pre-key", "session", "app-state-sync-key", ...
+  keyId     String
+  value     String // encrypted JSON
+  updatedAt DateTime @updatedAt @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, type, keyId])
 }
 
 model ContactList {

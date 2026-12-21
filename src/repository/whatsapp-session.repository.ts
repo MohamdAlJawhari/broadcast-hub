@@ -45,6 +45,19 @@ export class WhatsappSessionRepository {
 
     // For the worker's tick: never load the credentials of every user at once
     static async findAll() {
-        return prisma.whatsappSession.findMany({ select: { userId: true, state: true } });
+        return prisma.whatsappSession.findMany({
+            select: { userId: true, state: true, logoutRequested: true },
+        });
+    }
+    
+    static async clearCredentials(userId: string) {
+        return prisma.whatsappSession.updateMany({ where: { userId }, data: { credentialsEncrypted: null } });
+    }
+
+    static async requestLogout(userId: string) {
+        return prisma.whatsappSession.updateMany({
+            where: { userId },
+            data: { logoutRequested: true, state: "DISCONNECTED", qr: null, qrExpiresAt: null },
+        });
     }
 }

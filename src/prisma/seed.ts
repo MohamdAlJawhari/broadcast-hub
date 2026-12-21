@@ -3,10 +3,27 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, Prisma } from "../../generated/prisma/client";
 import type { BroadcastStatus, ConnectionState, ErrorCategory, RecipientStatus, UserRole, UserStatus } from "../../generated/prisma/enums";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { encrypt } from "../lib/crypto"; // needs CREDENTIALS_KEY; keep after "dotenv/config"
 
 const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL })
 });
+
+// Random bytes in the JSON shape Baileys' BufferJSON uses for binary data.
+const fakeBytes = () => ({ type: "Buffer", data: randomBytes(32).toString("base64") });
+const fakeKeyPair = () => ({ public: fakeBytes(), private: fakeBytes() });
+
+// Encrypted like real rows, but the "seed-" ids are never requested by Baileys,
+// so these keys can't interfere if a seed user links a real phone.
+function fakeAuthKeys(): Prisma.WhatsappAuthKeyCreateManyUserInput[] {
+    return [
+        { type: "pre-key", keyId: "seed-1", value: fakeKeyPair() },
+        { type: "pre-key", keyId: "seed-2", value: fakeKeyPair() },
+        { type: "sender-key-memory", keyId: "seed-group@g.us", value: { "seed-device@s.whatsapp.net": true } },
+        { type: "app-state-sync-key", keyId: "seed-sync", value: { keyData: randomBytes(32).toString("base64") } },
+    ].map((key) => ({ ...key, value: encrypt(JSON.stringify(key.value)) }));
+}
 
 async function main() {
     const accounts: {
@@ -30,7 +47,7 @@ async function main() {
     const passwordHash = await bcrypt.hash("password123", 10);
 
     const summary = await prisma.$transaction(async (tx) => {
-        // Deleting the seed users cascades to sessions, lists, contacts, attachments,
+        // Deleting the seed users cascades to sessions, auth keys, lists, contacts, attachments,
         // broadcasts and recipients. A failure rolls back cleanup and inserts together.
         await tx.user.deleteMany({ where: { id: { in: userIds } } });
         for (const [index, account] of accounts.entries()) {
@@ -52,6 +69,10 @@ async function main() {
                                 qrExpiresAt: account.qr ? daysAgo(account.qr === "valid" ? -7 : 1) : null,
                             }
                         }
+                    } : {}),
+                    // Accounts that have been linked at some point also have stored Signal keys.
+                    ...(account.session === "CONNECTED" || account.session === "CONNECTION_ISSUE" ? {
+                        whatsappAuthKeys: { createMany: { data: fakeAuthKeys() } },
                     } : {}),
                 },
             });
@@ -184,6 +205,7 @@ async function main() {
         return {
             users: await tx.user.count({ where: { id: { in: userIds } } }),
             sessions: await tx.whatsappSession.count({ where: mine }),
+            authKeys: await tx.whatsappAuthKey.count({ where: mine }),
             lists: await tx.contactList.count({ where: mine }),
             contacts: await tx.contact.count({ where: { list: mine } }),
             attachments: await tx.attachment.count({ where: mine }),
