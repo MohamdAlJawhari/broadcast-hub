@@ -49,20 +49,14 @@ export async function syncSessions() {
 }
 
 async function finishLogout(userId: string) {
-    const log = logger.child({ userId });
-
-    if (sockets.has(userId)) {
-        // Socket open: unlink through it
-        await stopSession(userId, { logout: true });
-    } else if (await WhatsappSessionRepository.findCredentials(userId)) {
-        // No socket, but saved login: connect briefly just to unlink
+    let unlinked = false;
+    if (sockets.has(userId)) unlinked = await stopSession(userId, { logout: true });
+    if (!unlinked && (await WhatsappSessionRepository.findCredentials(userId))) {
         await unlinkWithSavedCreds(userId);
     }
-
-    // Only now, after unlinking, wipe everything
     await WhatsappAuthKeyRepository.deleteAll(userId);
     await WhatsappSessionRepository.deleteByUser(userId);
-    log.info("logged out and wiped");
+    logger.info("logged out and wiped", { userId });
 }
 
 async function unlinkWithSavedCreds(userId: string): Promise<void> {
@@ -189,16 +183,24 @@ async function startSession(userId: string, dbState: string) {
     });
 }
 
-export async function stopSession(userId: string, opts: { logout?: boolean } = {}) {
+export async function stopSession(userId: string, opts: { logout?: boolean } = {}): Promise<boolean> {
     const sock = sockets.get(userId);
-    if (!sock) return;
+    if (!sock) return false;
     stopping.add(userId);
     sockets.delete(userId);
-    if (opts.logout) {
-        await sock.logout().catch(() => sock.end(undefined));
+
+    if (!opts.logout) {
+        sock.end(undefined);
+        return true;
+    }
+    try {
+        await sock.logout();
         logger.info("device unlinked from phone", { userId });
-    } else {
-        sock.end(undefined); // close but stay linked
+        return true;
+    } catch (err) {
+        logger.warn("logout on open socket failed", { userId, error: String(err) });
+        sock.end(undefined);
+        return false;
     }
 }
 
