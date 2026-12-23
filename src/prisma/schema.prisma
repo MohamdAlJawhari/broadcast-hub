@@ -4,8 +4,9 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider = "prisma-client"
-  output   = "../../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../../generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -160,6 +161,7 @@ model Broadcast {
   attachment Attachment?          @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
   recipients BroadcastRecipient[]
 
+  @@unique([userId], map: "one_active_broadcast_per_user", where: raw("(status = ANY (ARRAY['RUNNING'::\"BroadcastStatus\", 'PAUSED'::\"BroadcastStatus\"]))"))
   @@index([userId])
   @@index([listId])
   @@index([attachmentId])

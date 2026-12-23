@@ -46,4 +46,17 @@ export class ContactRepository {
         `;
         return rows.map((r) => r.key);
     }
+
+    // The contacts a broadcast will actually send to
+    static async findValidForBroadcast(listId: number) {
+        return prisma.contact.findMany({
+            where: { listId, isValid: true },
+            select: { id: true, phoneNumber: true, customFields: true },
+            orderBy: { id: "asc" },
+        });
+    }
+
+    static async countInvalid(listId: number) {
+        return prisma.contact.count({ where: { listId, isValid: false } });
+    }
 }

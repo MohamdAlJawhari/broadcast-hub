@@ -145,12 +145,14 @@ async function main() {
             attachment?: (typeof attachments)[number]; pauseReason?: string;
             outcomes: RecipientStatus[]; failure?: Failure;
         };
+        // one_active_broadcast_per_user: each user has at most one RUNNING or PAUSED broadcast,
+        // and every finished run of a user ends before that user's active run started.
         const scenarios: Scenario[] = [
             { list: customers, status: "RUNNING", days: 0.01, message: "Hello {{name}}, order {{order}} is ready.", outcomes: ["SUBMITTED", "SUBMITTED", "PENDING", "PENDING"] },
-            { list: vip, status: "RUNNING", days: 0.001, message: "Hello {{name}}, save {{discount}}!", attachment: attachments[0], outcomes: ["PENDING"] },
-            { list: customers, status: "PAUSED", days: 0.1, message: "Hi {{name}}, see our latest offers.", attachment: attachments[0], pauseReason: "Paused by user", outcomes: ["SUBMITTED", "PENDING"] },
-            { list: customers, status: "PAUSED", days: 0.2, message: "Hello {{name}}, here is our price list.", attachment: attachments[1], pauseReason: "WhatsApp connection lost", outcomes: ["SUBMITTED", "FAILED", "PENDING"], failure: { category: "CONNECTION", reason: "Connection lost before submission.", message: "Connection Closed (statusCode 428)" } },
-            { list: customers, status: "PAUSED", days: 0.3, message: "Service update for {{name}}.", pauseReason: "Rate limit reached; waiting to resume", outcomes: ["FAILED", "PENDING"], failure: { category: "RATE_LIMIT", reason: "Submission rate limit reached.", message: "rate-overlimit (429)" } },
+            { list: vip, status: "STOPPED", days: 0.02, message: "Hello {{name}}, save {{discount}}!", attachment: attachments[0], outcomes: ["SKIPPED"] },
+            { list: customers, status: "STOPPED", days: 0.1, message: "Hi {{name}}, see our latest offers.", attachment: attachments[0], outcomes: ["SUBMITTED", "SKIPPED"] },
+            { list: customers, status: "STOPPED", days: 0.2, message: "Hello {{name}}, here is our price list.", attachment: attachments[1], outcomes: ["SUBMITTED", "FAILED", "SKIPPED"], failure: { category: "CONNECTION", reason: "Connection lost before submission.", message: "Connection Closed (statusCode 428)" } },
+            { list: customers, status: "COMPLETED", days: 0.3, message: "Service update for {{name}}.", outcomes: ["FAILED", "SUBMITTED"], failure: { category: "RATE_LIMIT", reason: "Submission rate limit reached.", message: "rate-overlimit (429)" } },
             { list: customers, status: "STOPPED", days: 1, message: "Hi {{name}}, watch our product demo.", attachment: attachments[2], outcomes: ["SUBMITTED", "FAILED", "SKIPPED"], failure: { category: "TIMEOUT", reason: "Submission timed out.", message: "Timed Out after 60000ms" } },
             { list: customers, status: "COMPLETED", days: 2, message: "Hello {{name}}, order {{order}} is confirmed.", attachment: attachments[1], outcomes: ["SUBMITTED", "FAILED", "SKIPPED", "SUBMITTED"], failure: { category: "NOT_ON_WHATSAPP", reason: "Phone number is not registered on WhatsApp.", message: "onWhatsApp lookup returned exists=false" } },
             { list: vip, status: "COMPLETED", days: 4, message: "Thanks for being a VIP, {{name}}!", outcomes: ["SUBMITTED"] },
@@ -158,8 +160,8 @@ async function main() {
             { list: oldCampaign, status: "COMPLETED", days: 40, message: "Hi {{name}}, our old campaign.", outcomes: ["SUBMITTED", "FAILED", "SUBMITTED"], failure: { category: "UNKNOWN", reason: "Message submission failed.", message: "Unexpected error: undefined response from socket" } },
             { list: ownerLists[0], status: "COMPLETED", days: 10, message: "Admin service announcement.", outcomes: ["SUBMITTED"] },
             { list: ownerLists[1], status: "STOPPED", days: 5, message: "Account review announcement.", outcomes: ["SKIPPED"] },
-            { list: ownerLists[2], status: "PAUSED", days: 0.05, message: "Hello {{name}}, waiting for pairing.", pauseReason: "Waiting for WhatsApp pairing", outcomes: ["PENDING"] },
-            { list: ownerLists[3], status: "PAUSED", days: 0.1, message: "Hello {{name}}, reconnect to continue.", pauseReason: "WhatsApp disconnected", outcomes: ["PENDING"] },
+            { list: ownerLists[2], status: "PAUSED", days: 0.05, message: "Hello {{name}}, waiting for pairing.", pauseReason: "whatsapp_disconnected", outcomes: ["PENDING"] },
+            { list: ownerLists[3], status: "PAUSED", days: 0.1, message: "Hello {{name}}, reconnect to continue.", pauseReason: "whatsapp_disconnected", outcomes: ["PENDING"] },
         ];
         for (const scenario of scenarios) {
             const startedAt = daysAgo(scenario.days);

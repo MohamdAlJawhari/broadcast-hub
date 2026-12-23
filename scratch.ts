@@ -1,4 +1,6 @@
+import { findPlaceholders, renderMessage } from "@/lib/template";
 import { randomBytes, createCipheriv, createDecipheriv, } from "node:crypto";
+
 
 const algorithm = "aes-256-gcm";
 
@@ -55,3 +57,6 @@ console.log("Encrypted:", encryptedData);
 console.log("Decrypted:", decryptedText);
 
 console.log("Match:", originalText === decryptedText);
+
+console.log(findPlaceholders("Hi {{ name }}, {{order}} for {{name}}")); // ["name", "order"]
+console.log(renderMessage("Hi {{name}}, {{city}}!", { name: "Maya" }));  // "Hi Maya, !"

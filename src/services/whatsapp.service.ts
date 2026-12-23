@@ -1,6 +1,7 @@
 import ConflictException from "@/exceptions/conflict-exception";
 import NotFoundException from "@/exceptions/not_found";
 import { WhatsappSessionRepository } from "@/repository/whatsapp-session.repository";
+import { BroadcastService } from "@/services/broadcast.service"
 
 export class WhatsappService {
     static async getSession(userId: string) {
@@ -30,12 +31,12 @@ export class WhatsappService {
     static async disconnect(userId: string) {
         await WhatsappSessionRepository.setState(userId, "DISCONNECTED");
         await WhatsappSessionRepository.clearQr(userId);
-        // TODO: pause the running broadcast with reason "whatsapp_disconnected"
+        await BroadcastService.pauseActiveFor(userId, "whatsapp_disconnected");
         return this.getSession(userId);
     }
 
     static async logout(userId: string) {
-        // TODO: stop the running broadcast first
+        await BroadcastService.stopActiveFor(userId);
         await WhatsappSessionRepository.requestLogout(userId); // logoutRequested = true, state DISCONNECTED, qr cleared
     }
 
