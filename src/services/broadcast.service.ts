@@ -5,6 +5,7 @@ import { AttachmentRepository } from "@/repository/attachment.repository";
 import { WhatsappSessionRepository } from "@/repository/whatsapp-session.repository";
 import { ContactListService } from "@/services/contact-list.service";
 import { findPlaceholders, renderMessage } from "@/lib/template";
+import logger from "@/lib/logger";
 import NotFoundException from "@/exceptions/not_found";
 import ConflictException from "@/exceptions/conflict-exception";
 import PreconditionFailedException from "@/exceptions/precondition-failed-exception";
@@ -95,7 +96,7 @@ export class BroadcastService {
         if (valid.length === 0) throw new UnprocessableException("The list has no valid contacts");
 
         // Snapshot: recipients keep their own copy of phone + fields, even if the list changes later
-        return withActiveConflict(() => BroadcastRepository.createWithRecipients(
+        const broadcast = await withActiveConflict(() => BroadcastRepository.createWithRecipients(
             {
                 userId: user.id,
                 listId: input.list_id,
@@ -107,6 +108,14 @@ export class BroadcastService {
                 customFields: (asFields(c.customFields) ?? undefined) as Prisma.InputJsonValue | undefined,
             }))
         ));
+        logger.info("broadcast created", {
+            userId: user.id,
+            broadcastId: broadcast.id,
+            listId: input.list_id,
+            recipients: valid.length,
+            attachmentId: input.attachment_id ?? null,
+        });
+        return broadcast;
     }
 
     // New broadcast to this one's failed (and skipped) recipients: same message, same attachment (shared, not copied)
@@ -119,7 +128,7 @@ export class BroadcastService {
         const targets = await BroadcastRepository.findRetryable(id, includeSkipped);
         if (targets.length === 0) throw new UnprocessableException("There are no recipients to retry");
 
-        return withActiveConflict(() => BroadcastRepository.createWithRecipients(
+        const broadcast = await withActiveConflict(() => BroadcastRepository.createWithRecipients(
             {
                 userId: user.id,
                 listId: original.listId, // may be null if the list was deleted
@@ -131,6 +140,14 @@ export class BroadcastService {
                 customFields: (asFields(r.customFields) ?? undefined) as Prisma.InputJsonValue | undefined,
             }))
         ));
+        logger.info("broadcast retry created", {
+            userId: user.id,
+            broadcastId: broadcast.id,
+            fromBroadcastId: id,
+            recipients: targets.length,
+            includeSkipped,
+        });
+        return broadcast;
     }
 
     // Read 
@@ -216,6 +233,7 @@ export class BroadcastService {
             pauseReason: reason ?? "user_paused",
         });
         if (!ok) throw new ConflictException("Only a running broadcast can be paused");
+        logger.info("broadcast paused", { userId, broadcastId: id, reason: reason ?? "user_paused" });
         return this.get(id, userId);
     }
 
@@ -226,6 +244,7 @@ export class BroadcastService {
 
         const ok = await BroadcastRepository.updateStatusIf(id, ["PAUSED"], { status: "RUNNING", pauseReason: null });
         if (!ok) throw new ConflictException("Only a paused broadcast can be resumed");
+        logger.info("broadcast resumed", { userId, broadcastId: id });
         return this.get(id, userId);
     }
 
@@ -237,6 +256,7 @@ export class BroadcastService {
         });
         if (!ok) throw new ConflictException("This broadcast has already finished");
         await BroadcastRepository.skipPending(id);
+        logger.info("broadcast stopped", { userId, broadcastId: id });
         return this.get(id, userId);
     }
 
@@ -244,19 +264,24 @@ export class BroadcastService {
         const broadcast = await this.get(id, userId);
         if (broadcast.status === "RUNNING") throw new ConflictException("Pause or stop the broadcast before deleting it");
         await BroadcastRepository.delete(id);
+        logger.info("broadcast deleted", { userId, broadcastId: id, status: broadcast.status });
     }
 
     // Used by WhatsappService (closes its TODOs) 
 
     static async pauseActiveFor(userId: string, reason: string) {
         const active = await BroadcastRepository.findActiveByUser(userId);
-        if (active) await BroadcastRepository.updateStatusIf(active.id, ["RUNNING"], { status: "PAUSED", pauseReason: reason });
+        if (!active) return;
+        const ok = await BroadcastRepository.updateStatusIf(active.id, ["RUNNING"], { status: "PAUSED", pauseReason: reason });
+        if (ok) logger.info("broadcast paused automatically", { userId, broadcastId: active.id, reason });
     }
 
     static async stopActiveFor(userId: string) {
         const active = await BroadcastRepository.findActiveByUser(userId);
         if (!active) return;
         const ok = await BroadcastRepository.updateStatusIf(active.id, ["RUNNING", "PAUSED"], { status: "STOPPED", endedAt: new Date() });
-        if (ok) await BroadcastRepository.skipPending(active.id);
+        if (!ok) return;
+        await BroadcastRepository.skipPending(active.id);
+        logger.info("broadcast stopped automatically", { userId, broadcastId: active.id, reason: "whatsapp_logout" });
     }
 }

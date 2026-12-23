@@ -31,5 +31,14 @@ async function stopWorker(signal: string) {
     process.exit(0);
 }
 
+// Errors thrown outside tick() (e.g. inside Baileys event callbacks) would otherwise skip the logger
+process.on("unhandledRejection", (reason) => {
+    logger.error("unhandled promise rejection", { err: reason });
+});
+process.on("uncaughtException", (err) => {
+    logger.error("uncaught exception, worker exiting", { err });
+    process.exit(1);
+});
+
 process.on("SIGINT", () => stopWorker("SIGINT"));
 process.on("SIGTERM", () => stopWorker("SIGTERM"));

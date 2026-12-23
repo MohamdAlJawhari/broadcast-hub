@@ -2,10 +2,19 @@ import { initAuthCreds, BufferJSON, proto, type AuthenticationCreds, type Authen
 import { encrypt, decrypt } from "@/lib/crypto";
 import { WhatsappSessionRepository } from "@/repository/whatsapp-session.repository";
 import { WhatsappAuthKeyRepository } from "@/repository/whatsapp-auth-key.repository";
+import logger from "@/lib/logger";
 
 // Baileys data contains binary Buffers; BufferJSON lets them survive JSON.stringify
 const pack = (value: unknown) => encrypt(JSON.stringify(value, BufferJSON.replacer));
-const unpack = (text: string) => JSON.parse(decrypt(text), BufferJSON.reviver);
+// Decrypt failures (e.g. the encryption key changed) get logged with what was being read
+const unpack = (text: string, context: Record<string, unknown>) => {
+    try {
+        return JSON.parse(decrypt(text), BufferJSON.reviver);
+    } catch (err) {
+        logger.error("could not decrypt stored whatsapp auth data", { ...context, err });
+        throw err;
+    }
+};
 
 export async function useDbAuthState(userId: string): Promise<{
     state: AuthenticationState;
@@ -13,7 +22,7 @@ export async function useDbAuthState(userId: string): Promise<{
 }> {
     // Saved login, or a brand-new identity (which will need a QR scan)
     const saved = await WhatsappSessionRepository.findCredentials(userId);
-    const creds: AuthenticationCreds = saved ? unpack(saved) : initAuthCreds();
+    const creds: AuthenticationCreds = saved ? unpack(saved, { userId, what: "creds" }) : initAuthCreds();
 
     return {
         state: {
@@ -24,7 +33,7 @@ export async function useDbAuthState(userId: string): Promise<{
                     const rows = await WhatsappAuthKeyRepository.find(userId, type, ids);
                     const result: Record<string, any> = {};
                     for (const row of rows) {
-                        let value = unpack(row.value);
+                        let value = unpack(row.value, { userId, what: "key", type, keyId: row.keyId });
                         if (type === "app-state-sync-key" && value) {
                             value = proto.Message.AppStateSyncKeyData.fromObject(value);
                         }

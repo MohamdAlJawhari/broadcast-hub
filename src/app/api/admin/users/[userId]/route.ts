@@ -18,9 +18,9 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
 export async function DELETE(req: NextRequest, { params }: Ctx) {
     try {
-        await requireAdmin(req);
+        const admin = await requireAdmin(req);
         const userId = parseUuid((await params).userId, "User");
-        await AdminService.delete(userId);
+        await AdminService.delete(admin.id, userId);
         return new NextResponse(null, { status: 204 });
     } catch (err) {
         return handleError(err);

@@ -7,7 +7,7 @@ import { StatusUpdateSchema } from "@/types/admin";
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ userId: string }> }) {
     try {
-        await requireAdmin(req);
+        const admin = await requireAdmin(req);
         const userId = parseUuid((await params).userId, "User");
         const parsed = StatusUpdateSchema.safeParse(await req.json());
         if (!parsed.success) {
@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ us
                 { status: 400 }
             );
         }
-        const user = await AdminService.changeStatus(userId, parsed.data.status);
+        const user = await AdminService.changeStatus(admin.id, userId, parsed.data.status);
         return NextResponse.json(user, { status: 200 });
     } catch (err) {
         return handleError(err);

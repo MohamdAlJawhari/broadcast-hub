@@ -8,6 +8,7 @@ import UniqueException from "@/exceptions/unique-exception";
 import { normalizePhone } from "@/lib/phone";
 import { cleanHeader, readSpreadsheet } from "@/lib/spreadsheet";
 import BadRequestException from "@/exceptions/bad-request-exception";
+import logger from "@/lib/logger";
 
 export class ContactService {
     static async list(listId: number, userId: string, page: number, limit: number, isValid?: boolean, q?: string) {
@@ -59,7 +60,15 @@ export class ContactService {
 
     static async add(listId: number, user: SafeUser, input: AddContactsInput) {
         await ContactListService.get(listId, user.id);
-        return this.saveContacts(listId, user.defaultCountryCode, input.contacts);
+        const summary = await this.saveContacts(listId, user.defaultCountryCode, input.contacts);
+        logger.info("contacts added", {
+            userId: user.id,
+            listId,
+            total: summary.total_rows,
+            invalid: summary.imported_invalid,
+            duplicates: summary.duplicates_skipped,
+        });
+        return summary;
     }
 
     static async importFile(listId: number, user: SafeUser, file: File, phoneColumn?: string, countryCode?: string) {
@@ -73,6 +82,7 @@ export class ContactService {
             ? cleanHeader(phoneColumn)
             : headers.find((h) => ["phone", "phone_number", "mobile", "number"].includes(h));
         if (!phoneKey || !headers.includes(phoneKey)) {
+            logger.warn("contact import refused: phone column not found", { userId: user.id, listId, phoneColumn, headers });
             throw new BadRequestException("Phone column not found");
         }
 
@@ -80,7 +90,18 @@ export class ContactService {
             const { [phoneKey]: phone, ...rest } = row;
             return { phone_number: phone ?? "", custom_fields: rest };
         }).filter((c) => c.phone_number !== "");
-        return this.saveContacts(listId, countryCode ?? user.defaultCountryCode, contacts);
+        const summary = await this.saveContacts(listId, countryCode ?? user.defaultCountryCode, contacts);
+        logger.info("contacts imported from file", {
+            userId: user.id,
+            listId,
+            fileName: file.name,
+            fileRows: rows.length,
+            emptyPhoneRows: rows.length - contacts.length,
+            total: summary.total_rows,
+            invalid: summary.imported_invalid,
+            duplicates: summary.duplicates_skipped,
+        });
+        return summary;
     }
 
     static async update(contactId: number, listId: number, user: SafeUser, input: ContactInput) {
@@ -107,7 +128,9 @@ export class ContactService {
 
     static async deleteByValidity(listId: number, userId: string, isValid: boolean) {
         await ContactListService.get(listId, userId);
-        return { deleted: await ContactRepository.deleteManyByValidity(listId, isValid) };
+        const deleted = await ContactRepository.deleteManyByValidity(listId, isValid);
+        logger.info("contacts bulk deleted", { userId, listId, isValid, deleted });
+        return { deleted };
     }
 
     static async getFieldKeys(listId: number, userId: string): Promise<string[]> {

@@ -2,6 +2,7 @@ import ConflictException from "@/exceptions/conflict-exception";
 import NotFoundException from "@/exceptions/not_found";
 import { WhatsappSessionRepository } from "@/repository/whatsapp-session.repository";
 import { BroadcastService } from "@/services/broadcast.service"
+import logger from "@/lib/logger";
 
 export class WhatsappService {
     static async getSession(userId: string) {
@@ -17,6 +18,7 @@ export class WhatsappService {
         }
         await WhatsappSessionRepository.clearQr(userId);
         await WhatsappSessionRepository.setState(userId, "CONNECTING");
+        logger.info("whatsapp connect requested", { userId, was: s?.state ?? "NONE" });
         return this.getSession(userId);
     }
 
@@ -32,12 +34,14 @@ export class WhatsappService {
         await WhatsappSessionRepository.setState(userId, "DISCONNECTED");
         await WhatsappSessionRepository.clearQr(userId);
         await BroadcastService.pauseActiveFor(userId, "whatsapp_disconnected");
+        logger.info("whatsapp disconnect requested", { userId });
         return this.getSession(userId);
     }
 
     static async logout(userId: string) {
         await BroadcastService.stopActiveFor(userId);
         await WhatsappSessionRepository.requestLogout(userId); // logoutRequested = true, state DISCONNECTED, qr cleared
+        logger.info("whatsapp logout requested", { userId });
     }
 
     // returns the current state of the WhatsApp session, along with the QR code and its expiration time if available. 

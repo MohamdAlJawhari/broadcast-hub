@@ -1,6 +1,7 @@
 import NotFoundException from "@/exceptions/not_found";
 import { ContactListRepository } from "@/repository/contact-list.repository";
 import { ContactListInput } from "@/types/contact-list";
+import logger from "@/lib/logger";
 
 export class ContactListService {
     static async list(userId: string, page: number, limit: number, q: string | undefined) {
@@ -16,7 +17,9 @@ export class ContactListService {
     }
 
     static async create(userId: string, data: ContactListInput) {
-        return ContactListRepository.create(userId, data);
+        const list = await ContactListRepository.create(userId, data);
+        logger.info("contact list created", { userId, listId: list.id });
+        return list;
     }
 
     static async update(listId: number, userId: string, data: ContactListInput) {
@@ -29,6 +32,8 @@ export class ContactListService {
         // if (await this.isListInUse(listId, userId)) {
         //     throw new AppException("Cannot delete a list that is in use", 409, "conflict");
         // }
-        return ContactListRepository.delete(listId, userId);
+        const result = await ContactListRepository.delete(listId, userId);
+        logger.info("contact list deleted", { userId, listId });
+        return result;
     }
 }

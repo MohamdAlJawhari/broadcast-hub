@@ -5,6 +5,7 @@ import { AttachmentRepository } from "@/repository/attachment.repository";
 import type { SafeUser } from "@/types/user";
 import type { AttachmentResponse } from "@/types/attachment";
 import { checkAttachment } from "@/lib/attachment-rules";
+import logger from "@/lib/logger";
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR ?? "storage/uploads";
 
@@ -29,6 +30,12 @@ export class AttachmentService {
                 sizeBytes: BigInt(file.size),
                 storagePath,
             });
+            logger.info("attachment uploaded", {
+                userId: user.id,
+                attachmentId: attachment.id,
+                type: checked.mime,
+                sizeBytes: file.size,
+            });
             return {
                 id: attachment.id,
                 attachment_type: attachment.attachmentType,
@@ -36,7 +43,11 @@ export class AttachmentService {
                 size_bytes: Number(attachment.sizeBytes), // BigInt can't go into JSON
             };
         } catch (err) {
-            await unlink(fullPath).catch(() => { }); // unlink: if the database insert fails, the file would be left on disk with no row pointing to it. This deletes it.
+            // If the database insert fails, the file would be left on disk with no row pointing to it. This deletes it.
+            logger.error("attachment row insert failed, removing the saved file", { userId: user.id, storagePath, err });
+            await unlink(fullPath).catch((unlinkErr) =>
+                logger.error("could not remove orphaned attachment file", { userId: user.id, storagePath, err: unlinkErr })
+            );
             throw err;
         }
     }

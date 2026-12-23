@@ -39,16 +39,23 @@ export async function syncSessions() {
         if (wants && !has && Date.now() >= (retryAt.get(row.userId) ?? 0)) {
             await startSession(row.userId, row.state);
         }
-        if (!wants && has) stopSession(row.userId);
+        if (!wants && has) {
+            logger.info("stopping session: db state no longer active", { userId: row.userId, state: row.state });
+            await stopSession(row.userId);
+        }
     }
 
     // 3. Row gone completely (e.g. an admin deleted the user) -> unlink if a socket is open
     for (const userId of [...sockets.keys()]) {
-        if (!inDb.has(userId)) await stopSession(userId, { logout: true });
+        if (!inDb.has(userId)) {
+            logger.info("stopping session: session row is gone, unlinking", { userId });
+            await stopSession(userId, { logout: true });
+        }
     }
 }
 
 async function finishLogout(userId: string) {
+    logger.info("finishing logout request", { userId, hasSocket: sockets.has(userId) });
     let unlinked = false;
     if (sockets.has(userId)) unlinked = await stopSession(userId, { logout: true });
     if (!unlinked && (await WhatsappSessionRepository.findCredentials(userId))) {
@@ -70,6 +77,7 @@ async function unlinkWithSavedCreds(userId: string): Promise<void> {
         logger: baileysLogger,
         markOnlineOnConnect: false,
         syncFullHistory: false,
+        shouldIgnoreJid: (jid) => jid === "status@broadcast",
     });
 
     await new Promise<void>((resolve) => {
@@ -83,17 +91,25 @@ async function unlinkWithSavedCreds(userId: string): Promise<void> {
         sock.ev.on("connection.update", async (u) => {
             if (u.qr) {
                 // WhatsApp wants a new QR = the saved login no longer works, nothing to unlink
+                log.info("saved login no longer valid, nothing to unlink");
                 clearTimeout(timer);
                 sock.end(undefined);
                 resolve();
             }
             if (u.connection === "open") {
                 clearTimeout(timer);
-                await sock.logout().catch(() => sock.end(undefined));
-                log.info("device unlinked from phone");
+                try {
+                    await sock.logout();
+                    log.info("device unlinked from phone");
+                } catch (err) {
+                    log.warn("unlink with saved creds failed, wiping anyway", { err });
+                    sock.end(undefined);
+                }
                 resolve();
             }
             if (u.connection === "close") {
+                const code = (u.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+                log.info("connection closed before unlink", { code });
                 clearTimeout(timer);
                 resolve();
             }
@@ -125,7 +141,14 @@ async function startSession(userId: string, dbState: string) {
     sockets.set(userId, sock);
     log.info("session starting");
 
-    sock.ev.on("creds.update", saveCreds);
+    sock.ev.on("creds.update", async () => {
+        try {
+            await saveCreds();
+        } catch (err) {
+            // Losing a creds update can break the saved login, so this one matters
+            log.error("saving credentials failed", { err });
+        }
+    });
 
     sock.ev.on("connection.update", async (update) => {
         try {
@@ -198,7 +221,7 @@ export async function stopSession(userId: string, opts: { logout?: boolean } = {
         logger.info("device unlinked from phone", { userId });
         return true;
     } catch (err) {
-        logger.warn("logout on open socket failed", { userId, error: String(err) });
+        logger.warn("logout on open socket failed", { userId, err });
         sock.end(undefined);
         return false;
     }
@@ -206,6 +229,7 @@ export async function stopSession(userId: string, opts: { logout?: boolean } = {
 
 // Worker shutdown: close everything but leave the DB as it is, so a restart reconnects
 export function stopAllSessions() {
+    logger.info("closing all sessions", { count: sockets.size });
     for (const userId of [...sockets.keys()]) stopSession(userId);
 }
 

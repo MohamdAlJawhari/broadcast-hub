@@ -5,6 +5,7 @@ import UnauthorizedException from "@/exceptions/unauthorized-exception";
 import ForbiddenException from "@/exceptions/forbidden-exception";
 import type { SafeUser } from "@/types/user";
 import { secret } from "@/lib/jwt"
+import logger from "@/lib/logger";
 
 export async function requireUser(req: NextRequest): Promise<SafeUser> {
     // Check for the Authorization header and validate the JWT token
@@ -22,7 +23,8 @@ export async function requireUser(req: NextRequest): Promise<SafeUser> {
         if (payload.typ !== "access") throw new UnauthorizedException("Invalid token");
         userId = payload.sub;
         tokenVersion = payload.ver;
-    } catch {
+    } catch (err) {
+        logger.debug("access token rejected", { reason: err instanceof Error ? err.message : String(err) });
         throw new UnauthorizedException("Invalid or expired token");
     }
     if (!userId) throw new UnauthorizedException("Invalid token");
@@ -30,8 +32,12 @@ export async function requireUser(req: NextRequest): Promise<SafeUser> {
     // Fetch the user from the database and check their status
     const user = await UserRepository.findById(userId);
     if (!user) throw new UnauthorizedException("User not found");
-    if (tokenVersion !== user.tokenVersion) throw new UnauthorizedException("Invalid or expired token");
+    if (tokenVersion !== user.tokenVersion) {
+        logger.debug("access token rejected: revoked (old token version)", { userId });
+        throw new UnauthorizedException("Invalid or expired token");
+    }
     if (user.status !== "APPROVED") {
+        logger.warn("request refused: account not approved", { userId, status: user.status });
         throw new ForbiddenException(`Account is ${user.status.toLowerCase()}`);
     }
 
@@ -42,7 +48,10 @@ export async function requireUser(req: NextRequest): Promise<SafeUser> {
 
 export async function requireAdmin(req: NextRequest): Promise<SafeUser> {
     const user = await requireUser(req);
-    if (user.role !== "ADMIN") throw new ForbiddenException("Admins only");
+    if (user.role !== "ADMIN") {
+        logger.warn("non-admin tried an admin route", { userId: user.id, path: req.nextUrl.pathname });
+        throw new ForbiddenException("Admins only");
+    }
     return user;
 }
 
@@ -54,7 +63,8 @@ export async function requireStreamUser(req: NextRequest): Promise<SafeUser> {
     let payload;
     try {
         ({ payload } = await jwtVerify(token, secret));
-    } catch {
+    } catch (err) {
+        logger.debug("stream token rejected", { reason: err instanceof Error ? err.message : String(err) });
         throw new UnauthorizedException("Invalid or expired stream token");
     }
     if (payload.typ !== "stream" || !payload.sub) throw new UnauthorizedException("Invalid stream token");
