@@ -4,8 +4,9 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../../generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -59,7 +60,7 @@ enum ErrorCategory {
 
 model User {
   id                 String     @id @default(uuid()) @db.Uuid
-  // TODO: kowercase email before saving
+  tokenVersion       Int        @default(0) // used to invalidate JWTs when the user changes their password
   email              String     @unique
   userName           String
   phone              String
@@ -69,10 +70,11 @@ model User {
   defaultCountryCode String     @default("+961")
   createdAt          DateTime   @default(now()) @db.Timestamptz()
 
-  whatsappSession WhatsappSession?
-  contactLists    ContactList[]
-  attachments     Attachment[]
-  broadcasts      Broadcast[]
+  whatsappSession  WhatsappSession?
+  contactLists     ContactList[]
+  attachments      Attachment[]
+  broadcasts       Broadcast[]
+  whatsappAuthKeys WhatsappAuthKey[]
 
   @@index([userName])
 }
@@ -83,8 +85,23 @@ model WhatsappSession {
   state                ConnectionState @default(DISCONNECTED)
   credentialsEncrypted String?
   updatedAt            DateTime        @default(now()) @updatedAt @db.Timestamptz()
+  qr                   String?
+  qrExpiresAt          DateTime?       @db.Timestamptz()
+  logoutRequested      Boolean         @default(false)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WhatsappAuthKey {
+  userId    String   @db.Uuid
+  type      String // "pre-key", "session", "app-state-sync-key", ...
+  keyId     String
+  value     String // encrypted JSON
+  updatedAt DateTime @updatedAt @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, type, keyId])
 }
 
 model ContactList {
@@ -144,6 +161,7 @@ model Broadcast {
   attachment Attachment?          @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
   recipients BroadcastRecipient[]
 
+  @@unique([userId], map: "one_active_broadcast_per_user", where: raw("(status = ANY (ARRAY['RUNNING'::\"BroadcastStatus\", 'PAUSED'::\"BroadcastStatus\"]))"))
   @@index([userId])
   @@index([listId])
   @@index([attachmentId])

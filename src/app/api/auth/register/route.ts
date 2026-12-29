@@ -1,0 +1,20 @@
+import { NextRequest, NextResponse } from "next/server";
+import { RegisterSchema } from "@/types/auth";
+import { AuthService } from "@/services/auth.service";
+import { handleError } from "@/lib/handle-error";
+
+export async function POST(req: NextRequest) {
+    try {
+        const parsed = RegisterSchema.safeParse(await req.json());
+        if (!parsed.success) {
+            return NextResponse.json(
+                { message: "Validation failed", details: parsed.error.issues.map(i => i.message) },
+                { status: 400 }
+            );
+        }
+        const user = await AuthService.register(parsed.data);
+        return NextResponse.json(user, { status: 201 });
+    } catch (err) {
+        return handleError(err);
+    }
+}
