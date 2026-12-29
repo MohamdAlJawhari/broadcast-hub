@@ -4,7 +4,7 @@ import { UserRepository } from "@/repository/user.repository"
 import UnauthorizedException from "@/exceptions/unauthorized-exception";
 import ForbiddenException from "@/exceptions/forbidden-exception";
 import type { SafeUser } from "@/types/user";
-import { secret } from "@/lib/jwt"
+import { getSecret } from "@/lib/jwt"
 import logger from "@/lib/logger";
 
 export async function requireUser(req: NextRequest): Promise<SafeUser> {
@@ -19,7 +19,7 @@ export async function requireUser(req: NextRequest): Promise<SafeUser> {
 
     // Verify the JWT token and extract the user ID
     try {
-        const { payload } = await jwtVerify(header.slice(7), secret);
+        const { payload } = await jwtVerify(header.slice(7), getSecret());
         if (payload.typ !== "access") throw new UnauthorizedException("Invalid token");
         userId = payload.sub;
         tokenVersion = payload.ver;
@@ -62,7 +62,7 @@ export async function requireStreamUser(req: NextRequest): Promise<SafeUser> {
 
     let payload;
     try {
-        ({ payload } = await jwtVerify(token, secret));
+        ({ payload } = await jwtVerify(token, getSecret()));
     } catch (err) {
         logger.debug("stream token rejected", { reason: err instanceof Error ? err.message : String(err) });
         throw new UnauthorizedException("Invalid or expired stream token");

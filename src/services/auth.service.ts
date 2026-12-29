@@ -11,7 +11,7 @@ import UnauthorizedException from "@/exceptions/unauthorized-exception";
 import ForbiddenException from "@/exceptions/forbidden-exception";
 import { AppException } from "@/exceptions/app-exception";
 
-import { secret } from "@/lib/jwt"
+import { getSecret } from "@/lib/jwt"
 import logger from "@/lib/logger";
 
 const EXPIRES_IN = 60 * 60 * 24; // 1 day, in seconds
@@ -51,7 +51,7 @@ export class AuthService {
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(user.id)
             .setExpirationTime(`${EXPIRES_IN}s`)
-            .sign(secret);
+            .sign(getSecret());
 
         logger.info("user logged in", { userId: user.id });
         const { passwordHash, tokenVersion, ...safeUser } = user;
@@ -78,7 +78,7 @@ export class AuthService {
             .setProtectedHeader({ alg: "HS256" })
             .setSubject(user.id)
             .setExpirationTime(`${STREAM_EXPIRES_IN}s`)
-            .sign(secret);
+            .sign(getSecret());
         return { stream_token: streamToken, expires_in: STREAM_EXPIRES_IN };
     }
 }
